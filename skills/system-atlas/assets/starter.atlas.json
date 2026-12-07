@@ -1,0 +1,56 @@
+{
+  "atlas": 1,
+  "meta": {
+    "title": "How <system> works",
+    "subtitle": "Built from the code in <repository>",
+    "system": "system-name",
+    "generatedAt": "YYYY-MM-DD",
+    "language": "en",
+    "direction": "ltr",
+    "theme": "paper",
+    "audience": "mixed",
+    "analogy": { "name": "The picture to keep in mind", "plain": "Two or three sentences that set up the analogy. Remove this block for expert readers." },
+    "notes": ["What was assumed, what was left out, where the code and the docs disagree."]
+  },
+  "layers": [
+    { "id": "people", "name": "People and devices", "plain": "Who asks for things." },
+    { "id": "edge", "name": "Front door", "plain": "Where every request arrives first." },
+    { "id": "apps", "name": "Apps", "plain": "The screens people see." },
+    { "id": "api", "name": "API", "plain": "The single way in to the back end." },
+    { "id": "services", "name": "Services", "plain": "Each does one job." },
+    { "id": "data", "name": "Data", "plain": "Where things are kept." },
+    { "id": "outside", "name": "Outside companies", "lane": "right", "plain": "Services used but not run here." },
+    { "id": "delivery", "name": "Delivery", "lane": "left", "plain": "How a change reaches production." }
+  ],
+  "zones": [
+    { "id": "prod", "name": "Production" }
+  ],
+  "nodes": [
+    { "id": "user", "layer": "people", "kind": "client", "name": "Visitor", "real": "Browser", "plain": "Someone using the site.", "detail": "Opens the web app.", "inferred": true },
+    { "id": "web", "layer": "apps", "kind": "frontend", "zone": "prod", "name": "Web app", "real": "web", "plain": "What the visitor sees.", "detail": "Calls the API under `/api`.", "evidence": ["apps/web/src/api.ts:1"] },
+    { "id": "api", "layer": "api", "kind": "gateway", "size": "xl", "zone": "prod", "name": "API", "real": "api", "plain": "Takes every request and passes it to the right service.", "detail": "Authentication, validation and routing.", "evidence": ["apps/api/src/main.ts:1"] },
+    { "id": "db", "layer": "data", "kind": "database", "zone": "prod", "name": "Main database", "real": "postgres", "plain": "Where the records are kept.", "detail": "PostgreSQL.", "evidence": ["docker-compose.yml:1"] }
+  ],
+  "edges": [
+    { "from": "user", "to": "web", "kind": "sync" },
+    { "from": "web", "to": "api", "kind": "sync", "evidence": ["apps/web/src/api.ts:1"] },
+    { "from": "api", "to": "db", "kind": "data", "evidence": ["apps/api/src/db.ts:1"] }
+  ],
+  "journeys": [
+    {
+      "id": "first-journey",
+      "name": "A visitor opens the home page",
+      "steps": [
+        { "path": ["user", "web"], "title": "The visitor opens the site", "plain": "What happens, in plain words.", "detail": "What happens, with real names." },
+        { "path": ["web", "api", "db"], "title": "The app asks for its data", "plain": "…", "detail": "…" }
+      ]
+    }
+  ],
+  "failures": [
+    { "node": "db", "affected": ["api"], "breaks": "What a user would notice.", "survives": "What keeps working.", "inferred": true }
+  ],
+  "guides": [],
+  "glossary": [
+    { "term": "API", "meaning": "The single way in to the back end." }
+  ]
+}

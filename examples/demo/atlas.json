@@ -1,0 +1,209 @@
+{
+  "atlas": 1,
+  "meta": {
+    "title": "How Brightleaf Books works",
+    "subtitle": "A fictional online bookshop, used as the System Atlas demo",
+    "system": "brightleaf-books",
+    "generatedAt": "2026-01-15",
+    "language": "en",
+    "direction": "ltr",
+    "theme": "paper",
+    "audience": "mixed",
+    "analogy": {
+      "name": "A bookshop with a back office",
+      "plain": "Picture a real bookshop. Customers never walk into the back office. They talk to the front desk, the front desk talks to one **head clerk**, and the head clerk is the only person allowed to ask the specialists in the back. Every specialist keeps their own ledger and nobody else writes in it."
+    },
+    "notes": [
+      "Brightleaf Books does not exist. Every name, path and number here is invented for the demo.",
+      "The what-if section is predicted from the design, not measured on a live system."
+    ]
+  },
+  "layers": [
+    { "id": "people", "name": "Customers and staff", "plain": "The people and devices that ask for things." },
+    { "id": "edge", "name": "Front door", "plain": "Everything from the internet passes through here first." },
+    { "id": "front", "name": "Shop floor (web apps)", "plain": "The screens people actually see." },
+    { "id": "gateway", "name": "Head clerk (API gateway)", "plain": "The only way into the back office." },
+    { "id": "services", "name": "Specialists (services)", "plain": "Each one does a single job." },
+    { "id": "data", "name": "Ledgers (databases)", "plain": "Each specialist's private records." },
+    { "id": "helpers", "name": "Shared tools", "lane": "right", "plain": "Tools several specialists share." },
+    { "id": "outside", "name": "Outside companies", "lane": "right", "plain": "Services Brightleaf pays for but does not run." },
+    { "id": "delivery", "name": "Update line (CI/CD)", "lane": "left", "plain": "How a code change reaches the shop." }
+  ],
+  "zones": [
+    { "id": "cluster", "name": "Kubernetes cluster · namespace: shop" }
+  ],
+  "nodes": [
+    { "id": "shopper", "layer": "people", "kind": "client", "name": "Shopper", "real": "Browser", "plain": "Someone browsing books on a laptop or phone browser.", "detail": "Opens `brightleaf.example`. Talks only to the storefront; never to a service directly.", "inferred": true },
+    { "id": "appUser", "layer": "people", "kind": "client", "name": "App user", "real": "Mobile app", "plain": "Someone using the Brightleaf phone app.", "detail": "Calls `api.brightleaf.example/v1` directly with a bearer token. There is no web app in between.", "evidence": ["apps/mobile/src/api/client.ts:12"] },
+    { "id": "staff", "layer": "people", "kind": "client", "name": "Shop staff", "real": "Admin browser", "plain": "An employee changing prices or checking orders.", "detail": "Opens `admin.brightleaf.example`. Session cookie plus a CSRF token on every write.", "inferred": true },
+
+    { "id": "cdn", "layer": "edge", "kind": "edge", "size": "xl", "name": "Doorman", "real": "CDN + WAF", "plain": "Stands at the street door. Greets every visitor, keeps troublemakers out and hands out copies of things that never change.", "detail": "DNS, TLS and caching of static assets for every `*.brightleaf.example` host. Rate limits by IP.", "evidence": ["infra/cdn/rules.tf:1"] },
+    { "id": "ingress", "layer": "edge", "kind": "edge", "size": "l", "zone": "cluster", "name": "Receptionist", "real": "Ingress controller", "plain": "Asks 'where are you going?' and points you to the right room based on the address you typed.", "detail": "Routes by host: storefront, admin, or `api.brightleaf.example` straight to the gateway.", "evidence": ["k8s/ingress.yaml:8"] },
+
+    { "id": "storefront", "layer": "front", "kind": "frontend", "zone": "cluster", "name": "Shop floor", "real": "storefront (Next.js)", "plain": "The room customers walk around in. It has shelves and signs but no stock of its own.", "detail": "Server-rendered pages. Its server proxies `/api/*` to `http://gateway:8080` inside the cluster.", "evidence": ["apps/storefront/next.config.mjs:14"] },
+    { "id": "admin", "layer": "front", "kind": "frontend", "zone": "cluster", "name": "Manager's office", "real": "admin (React)", "plain": "The room where staff change the catalogue and look at orders.", "detail": "Single-page app served by nginx. Calls the gateway under `/api/admin/*`.", "evidence": ["apps/admin/src/api.ts:5"] },
+
+    { "id": "gateway", "layer": "gateway", "kind": "gateway", "size": "xl", "replicas": 3, "zone": "cluster", "name": "Head clerk", "real": "gateway · :8080", "plain": "The only one allowed into the back office. Takes your request, checks who you are, and carries it to the right specialist. There are three of them so the desk is never empty.", "detail": "Stateless API gateway, 3 replicas. Does authentication, rate limiting (**120 requests/minute**), request validation and response shaping. Holds no business data.", "evidence": ["services/gateway/src/main.ts:22", "k8s/gateway/deployment.yaml:9"] },
+
+    { "id": "accounts", "layer": "services", "kind": "service", "zone": "cluster", "replicas": 2, "name": "Membership desk", "real": "accounts-svc", "plain": "Knows every customer: who you are and what you are allowed to do.", "detail": "Users, sessions, password hashing, roles. Called on every authenticated request.", "evidence": ["services/accounts/src/routes.ts:1"] },
+    { "id": "catalog", "layer": "services", "kind": "service", "zone": "cluster", "replicas": 2, "name": "Librarian", "real": "catalog-svc", "plain": "Knows every book: title, author, price, how many are left.", "detail": "Books, authors, categories, prices and stock counts.", "evidence": ["services/catalog/src/routes.ts:1"] },
+    { "id": "search", "layer": "services", "kind": "service", "zone": "cluster", "name": "Finder", "real": "search-svc", "plain": "You describe a book badly and it still finds it.", "detail": "Full-text search over the catalogue. Re-indexes when it hears a `book.changed` event.", "evidence": ["services/search/src/indexer.ts:30"] },
+    { "id": "cart", "layer": "services", "kind": "service", "zone": "cluster", "name": "Basket keeper", "real": "cart-svc", "plain": "Holds your basket while you keep browsing.", "detail": "Baskets live in the cache with a 7 day expiry. Nothing is written to a database.", "evidence": ["services/cart/src/store.ts:8"] },
+    { "id": "orders", "layer": "services", "kind": "service", "zone": "cluster", "replicas": 2, "name": "Order desk", "real": "orders-svc", "plain": "Turns a basket into an order and follows it until it is delivered.", "detail": "Creates orders, reserves stock through the catalogue, asks payments to charge, then publishes `order.placed`.", "evidence": ["services/orders/src/place-order.ts:17"] },
+    { "id": "payments", "layer": "services", "kind": "service", "zone": "cluster", "name": "Cashier", "real": "payments-svc", "plain": "Takes the money. Never sees the full card number: the card company handles that.", "detail": "Creates payment intents with the provider and receives its signed webhooks. Stores provider references only, never card data.", "evidence": ["services/payments/src/webhook.ts:11"] },
+    { "id": "notify", "layer": "services", "kind": "worker", "zone": "cluster", "name": "Mail clerk", "real": "notify-worker", "plain": "Sends the 'thanks for your order' email. Works from a tray of notes, in order.", "detail": "Consumes `order.placed` and `order.shipped` from the queue and sends email. Retries 5 times with back-off.", "evidence": ["services/notify/src/consumer.ts:9"] },
+    { "id": "shipping", "layer": "services", "kind": "worker", "zone": "cluster", "name": "Packer", "real": "shipping-worker", "plain": "Books a courier for every paid order.", "detail": "Consumes `order.placed`, books a label with the courier API, then publishes `order.shipped`.", "evidence": ["services/shipping/src/consumer.ts:14"] },
+
+    { "id": "dbAccounts", "layer": "data", "kind": "database", "zone": "cluster", "name": "Member ledger", "real": "pg: accounts", "plain": "The membership desk's own ledger. Nobody else opens it.", "detail": "PostgreSQL database `accounts`. No other service has credentials for it.", "evidence": ["services/accounts/prisma/schema.prisma:1"] },
+    { "id": "dbCatalog", "layer": "data", "kind": "database", "zone": "cluster", "name": "Book ledger", "real": "pg: catalog", "plain": "The librarian's ledger of every book.", "detail": "PostgreSQL database `catalog`.", "evidence": ["services/catalog/prisma/schema.prisma:1"] },
+    { "id": "idxSearch", "layer": "data", "kind": "database", "zone": "cluster", "name": "Card index", "real": "OpenSearch", "plain": "A card index built for finding things fast. It can always be rebuilt from the book ledger.", "detail": "Search index. Derived data: safe to drop and rebuild.", "evidence": ["k8s/search/statefulset.yaml:4"] },
+    { "id": "dbOrders", "layer": "data", "kind": "database", "zone": "cluster", "name": "Order ledger", "real": "pg: orders", "plain": "Every order ever placed.", "detail": "PostgreSQL database `orders`.", "evidence": ["services/orders/prisma/schema.prisma:1"] },
+    { "id": "dbPayments", "layer": "data", "kind": "database", "zone": "cluster", "name": "Receipt book", "real": "pg: payments", "plain": "Receipts only. No card numbers.", "detail": "PostgreSQL database `payments`.", "evidence": ["services/payments/prisma/schema.prisma:1"] },
+
+    { "id": "cache", "layer": "helpers", "kind": "cache", "zone": "cluster", "name": "Whiteboard", "real": "Redis", "plain": "A whiteboard for answers that get asked all the time, so the clerk does not have to walk to the back every time.", "detail": "Response cache for public catalogue reads, plus the basket store.", "evidence": ["k8s/redis/deployment.yaml:1"] },
+    { "id": "queue", "layer": "helpers", "kind": "queue", "zone": "cluster", "name": "Note tray", "real": "RabbitMQ", "plain": "A tray where a note is left for someone to pick up later. Notes are not lost if that person is busy.", "detail": "Topic exchange `shop.events`. Queues: `notify`, `shipping`, `search-index`.", "evidence": ["k8s/rabbitmq/definitions.json:3"] },
+    { "id": "files", "layer": "helpers", "kind": "storage", "name": "Stock room", "real": "Object storage (S3)", "plain": "A big room for book covers and invoices.", "detail": "Bucket `brightleaf-media`. Covers are public through the CDN; invoices use signed links.", "evidence": ["services/catalog/src/covers.ts:20"] },
+
+    { "id": "cardCo", "layer": "outside", "kind": "external", "name": "Card company", "real": "Payment provider", "plain": "The company that actually moves the money.", "detail": "Hosted card form in the browser; the server only ever sees a payment reference.", "inferred": true },
+    { "id": "mailCo", "layer": "outside", "kind": "external", "name": "Post office", "real": "Email provider", "plain": "Delivers the emails.", "detail": "Transactional email API.", "evidence": ["services/notify/src/mailer.ts:6"] },
+    { "id": "courier", "layer": "outside", "kind": "external", "name": "Courier", "real": "Shipping API", "plain": "Collects the parcel and delivers it.", "detail": "REST API for labels and tracking.", "evidence": ["services/shipping/src/courier.ts:4"] },
+
+    { "id": "dev", "layer": "delivery", "kind": "person", "name": "Developer", "real": "Laptop", "plain": "Someone writing a change.", "detail": "Writes code and opens a pull request.", "inferred": true },
+    { "id": "repo", "layer": "delivery", "kind": "tool", "name": "Recipe book", "real": "Git host", "plain": "Where every change is kept and reviewed.", "detail": "Monorepo. Branch protection requires one review and green checks.", "inferred": true },
+    { "id": "ci", "layer": "delivery", "kind": "tool", "name": "Workshop", "real": "CI pipeline", "plain": "Tests the change, then packs it into a box.", "detail": "Runs tests, builds only the images that changed and pushes them.", "evidence": [".ci/pipeline.yml:1"] },
+    { "id": "registry", "layer": "delivery", "kind": "tool", "name": "Box shelf", "real": "Container registry", "plain": "A shelf of ready boxes.", "detail": "Images tagged `sha-<short>`.", "evidence": [".ci/pipeline.yml:40"] },
+    { "id": "deployer", "layer": "delivery", "kind": "tool", "name": "Delivery cart", "real": "Deploy job", "plain": "Swaps the old specialist for the new one without closing the shop.", "detail": "Runs migrations, then a rolling update.", "evidence": [".ci/deploy.yml:12"] }
+  ],
+  "edges": [
+    { "from": "shopper", "to": "cdn", "kind": "sync" },
+    { "from": "appUser", "to": "cdn", "kind": "sync" },
+    { "from": "staff", "to": "cdn", "kind": "sync" },
+    { "from": "cdn", "to": "ingress", "kind": "sync", "evidence": ["infra/cdn/rules.tf:9"] },
+    { "from": "ingress", "to": "storefront", "kind": "sync", "evidence": ["k8s/ingress.yaml:12"] },
+    { "from": "ingress", "to": "admin", "kind": "sync", "evidence": ["k8s/ingress.yaml:20"] },
+    { "from": "ingress", "to": "gateway", "kind": "sync", "label": "api host", "evidence": ["k8s/ingress.yaml:28"] },
+    { "from": "storefront", "to": "gateway", "kind": "sync", "evidence": ["apps/storefront/next.config.mjs:14"] },
+    { "from": "admin", "to": "gateway", "kind": "sync", "evidence": ["apps/admin/src/api.ts:5"] },
+    { "from": "gateway", "to": "accounts", "kind": "sync", "evidence": ["services/gateway/src/clients.ts:4"] },
+    { "from": "gateway", "to": "catalog", "kind": "sync", "evidence": ["services/gateway/src/clients.ts:5"] },
+    { "from": "gateway", "to": "search", "kind": "sync", "evidence": ["services/gateway/src/clients.ts:6"] },
+    { "from": "gateway", "to": "cart", "kind": "sync", "evidence": ["services/gateway/src/clients.ts:7"] },
+    { "from": "gateway", "to": "orders", "kind": "sync", "evidence": ["services/gateway/src/clients.ts:8"] },
+    { "from": "gateway", "to": "payments", "kind": "sync", "evidence": ["services/gateway/src/clients.ts:9"] },
+    { "from": "gateway", "to": "cache", "kind": "data", "label": "read cache", "required": false, "evidence": ["services/gateway/src/cache.ts:3"] },
+    { "from": "accounts", "to": "dbAccounts", "kind": "data" },
+    { "from": "catalog", "to": "dbCatalog", "kind": "data" },
+    { "from": "search", "to": "idxSearch", "kind": "data" },
+    { "from": "orders", "to": "dbOrders", "kind": "data" },
+    { "from": "payments", "to": "dbPayments", "kind": "data" },
+    { "from": "cart", "to": "cache", "kind": "data", "label": "baskets" },
+    { "from": "orders", "to": "catalog", "kind": "sync", "label": "reserve stock", "evidence": ["services/orders/src/place-order.ts:31"] },
+    { "from": "orders", "to": "payments", "kind": "sync", "label": "charge", "evidence": ["services/orders/src/place-order.ts:44"] },
+    { "from": "orders", "to": "queue", "kind": "async", "label": "order.placed", "evidence": ["services/orders/src/place-order.ts:58"] },
+    { "from": "catalog", "to": "queue", "kind": "async", "label": "book.changed", "evidence": ["services/catalog/src/events.ts:7"] },
+    { "from": "queue", "to": "notify", "kind": "async" },
+    { "from": "queue", "to": "shipping", "kind": "async" },
+    { "from": "queue", "to": "search", "kind": "async", "label": "re-index" },
+    { "from": "shipping", "to": "queue", "kind": "async", "label": "order.shipped" },
+    { "from": "catalog", "to": "files", "kind": "data", "label": "covers" },
+    { "from": "payments", "to": "cardCo", "kind": "sync" },
+    { "from": "cardCo", "to": "gateway", "kind": "sync", "label": "webhook", "evidence": ["services/payments/src/webhook.ts:11"] },
+    { "from": "notify", "to": "mailCo", "kind": "sync" },
+    { "from": "shipping", "to": "courier", "kind": "sync" },
+    { "from": "dev", "to": "repo", "kind": "deploy" },
+    { "from": "repo", "to": "ci", "kind": "deploy" },
+    { "from": "ci", "to": "registry", "kind": "deploy" },
+    { "from": "ci", "to": "deployer", "kind": "deploy" },
+    { "from": "deployer", "to": "gateway", "kind": "deploy", "label": "rolling update" }
+  ],
+  "journeys": [
+    {
+      "id": "browse",
+      "name": "A shopper opens a book page",
+      "steps": [
+        { "path": ["shopper", "cdn"], "title": "The shopper types the address", "plain": "The visitor reaches the street door. The doorman sees them first and opens a locked, private line.", "detail": "The browser requests `https://brightleaf.example/books/42`. The CDN terminates TLS and serves anything static from its own cache." },
+        { "path": ["cdn", "ingress", "storefront"], "title": "Reception points to the shop floor", "plain": "The receptionist reads the address and says: shop floor, this way.", "detail": "The ingress controller matches the host and forwards to the `storefront` pods." },
+        { "path": ["storefront", "gateway"], "title": "The shop floor calls the head clerk", "plain": "The shop floor has no stock. It asks the head clerk: 'bring me book 42'.", "detail": "The Next.js server calls `GET /v1/books/42` on `http://gateway:8080`. The browser never talks to a service." },
+        { "path": ["gateway", "cache"], "title": "Is the answer on the whiteboard?", "plain": "Before bothering anyone, the clerk checks the whiteboard. If the answer is there, the trip ends here.", "detail": "Public catalogue reads are cached for 60 seconds under `cat:book:42`." },
+        { "path": ["gateway", "catalog", "dbCatalog"], "title": "The clerk asks the librarian", "plain": "It was not on the whiteboard. The clerk walks to the librarian, who opens the book ledger.", "detail": "`gateway` calls `catalog-svc`, which reads the `books` table." },
+        { "path": ["dbCatalog", "catalog", "gateway", "storefront", "ingress", "cdn", "shopper"], "title": "The page appears", "plain": "The answer travels back the same way, and the clerk writes a copy on the whiteboard for next time.", "detail": "The gateway stores the response in the cache and returns it. The storefront renders the page." }
+      ]
+    },
+    {
+      "id": "checkout",
+      "name": "A shopper buys a book",
+      "steps": [
+        { "path": ["shopper", "cdn", "ingress", "storefront", "gateway"], "title": "The shopper presses 'Buy'", "plain": "The basket goes to the head clerk by the usual route.", "detail": "`POST /v1/orders` with the basket id. The gateway validates the body and the session." },
+        { "path": ["gateway", "accounts", "dbAccounts"], "title": "Who is this?", "plain": "The clerk asks the membership desk: 'is this really Sam, and may Sam buy?'", "detail": "Session lookup in `accounts-svc`." },
+        { "path": ["gateway", "orders"], "title": "The order desk takes over", "plain": "The clerk hands the basket to the order desk.", "detail": "`orders-svc` starts the place-order flow." },
+        { "path": ["orders", "catalog", "dbCatalog"], "title": "Hold the books", "plain": "The order desk asks the librarian to set the books aside so nobody else buys the last copy.", "detail": "Stock reservation with a 15 minute hold." },
+        { "path": ["orders", "payments", "cardCo"], "title": "Take the money", "plain": "The cashier asks the card company to charge. The cashier never sees the card number.", "detail": "`payments-svc` confirms a payment intent with the provider." },
+        { "path": ["orders", "dbOrders"], "title": "Write the order down", "plain": "The order goes into the order ledger.", "detail": "Order saved with status `paid`." },
+        { "path": ["orders", "queue"], "title": "Leave a note in the tray", "plain": "Something different happens here: the order desk does not wait. It drops a note in the tray and goes back to the customer.", "detail": "Publishes `order.placed` to `shop.events`." },
+        { "path": ["orders", "gateway", "storefront", "ingress", "cdn", "shopper"], "title": "The shopper sees 'Thank you'", "plain": "The customer gets an answer straight away. The email and the parcel follow on their own.", "detail": "`201 Created` with the order number." },
+        { "path": ["queue", "notify", "mailCo"], "title": "Meanwhile: the email", "plain": "The mail clerk picks up the note and takes a letter to the post office.", "detail": "`notify-worker` consumes `order.placed` and calls the email API. A slow email never slows the checkout." },
+        { "path": ["queue", "shipping", "courier"], "title": "Meanwhile: the parcel", "plain": "The packer picks up the same note and books a courier.", "detail": "`shipping-worker` books a label, then publishes `order.shipped`." }
+      ]
+    },
+    {
+      "id": "release",
+      "name": "A developer ships a change",
+      "steps": [
+        { "path": ["dev", "repo"], "title": "Open a pull request", "plain": "A new recipe goes into the recipe book, where a colleague reads it first.", "detail": "One review and green checks are required before merge." },
+        { "path": ["repo", "ci"], "title": "The workshop tests it", "plain": "The workshop tries the recipe before anyone serves it.", "detail": "Unit and contract tests run on every push." },
+        { "path": ["ci", "registry"], "title": "Pack it in a box", "plain": "The new specialist is packed in a box and put on the shelf.", "detail": "Only changed services are built. Images are tagged `sha-<short>`." },
+        { "path": ["ci", "deployer", "gateway"], "title": "Swap without closing", "plain": "The cart brings the new one in, waits until they are ready, then sends the old one home. Customers notice nothing.", "detail": "Migrations first, then a rolling update with readiness checks." }
+      ]
+    }
+  ],
+  "failures": [
+    { "node": "catalog", "affected": ["storefront", "search", "orders"], "breaks": "Book pages and prices fail unless they are still on the whiteboard. New orders fail because stock cannot be reserved.", "survives": "Sign-in, existing orders and the admin order list keep working, because each specialist has its own ledger.", "inferred": true },
+    { "node": "queue", "affected": ["notify", "shipping", "search"], "breaks": "Emails and courier bookings wait. Search results go stale. Placing an order fails at the last step because the note cannot be left.", "survives": "Browsing, sign-in and baskets work normally: none of them use the tray.", "inferred": true },
+    { "node": "notify", "affected": ["mailCo"], "breaks": "Emails are late. The notes wait in the tray until the mail clerk is back.", "survives": "The order itself succeeds. This is what the tray is for.", "inferred": true },
+    { "node": "cache", "affected": ["cart", "gateway"], "breaks": "Baskets are unavailable and every page gets slower, because the clerk walks to the back every time.", "survives": "Browsing still works, just slower.", "inferred": true },
+    { "node": "gateway", "affected": [], "breaks": "If all three are down, everything stops: the head clerk is the only door to the back office.", "survives": "If one is down, the other two carry on and nobody notices. That is why there are three.", "inferred": true },
+    { "node": "cardCo", "affected": ["payments", "orders"], "breaks": "Nobody can pay, so no new orders.", "survives": "Browsing, search, baskets and order history all work.", "inferred": true }
+  ],
+  "guides": [
+    {
+      "id": "run-local",
+      "title": "Run it on your laptop",
+      "plain": "Before you change the real shop, build a toy shop on your desk: the same specialists and ledgers, with pretend data.",
+      "focus": ["gateway", "accounts", "catalog", "orders", "cache", "queue"],
+      "blocks": [
+        { "type": "steps", "items": ["Start the helpers: `docker compose up -d`", "Install and migrate: `npm install && npm run db:migrate`", "Start everything: `npm run dev`", "Check the clerk is awake: `curl localhost:8080/health`"] },
+        { "type": "table", "head": ["Group", "Ports from", "Examples"], "rows": [["Web apps", "3000", "storefront 3000 · admin 3001"], ["Gateway and services", "8080", "gateway 8080 · accounts 8081 …"], ["Data", "5432", "Postgres 5432 · Redis 6379 · RabbitMQ 5672"]] },
+        { "type": "warn", "text": "Your laptop has no CDN and no ingress. You are testing the back office, not the front door." }
+      ]
+    },
+    {
+      "id": "add-service",
+      "title": "Add a new specialist",
+      "plain": "Need a new kind of work, such as book reviews? Add one specialist with one ledger. Do not teach an existing specialist a second job.",
+      "ghost": {
+        "nodes": [
+          { "id": "newSvc", "layer": "services", "kind": "service", "zone": "cluster", "name": "New specialist", "real": "reviews-svc", "plain": "The service you are about to add.", "detail": "Does not exist yet." },
+          { "id": "newDb", "layer": "data", "kind": "database", "zone": "cluster", "name": "Its ledger", "real": "pg: reviews", "plain": "Its private ledger.", "detail": "Does not exist yet." }
+        ],
+        "edges": [
+          { "from": "gateway", "to": "newSvc", "kind": "sync" },
+          { "from": "newSvc", "to": "newDb", "kind": "data" }
+        ],
+        "path": ["gateway", "newSvc", "newDb"]
+      },
+      "blocks": [
+        { "type": "steps", "items": ["Copy `services/accounts` to `services/reviews` and rename it.", "Give it its own database and its own credentials. No joins across databases.", "Add a client in `services/gateway/src/clients.ts` and a thin route.", "Add a deployment and a service under `k8s/reviews/`.", "Add it to the build matrix in `.ci/pipeline.yml`.", "Ship the service first, then the gateway, then the web app."] }
+      ]
+    }
+  ],
+  "glossary": [
+    { "term": "API gateway", "meaning": "The head clerk. The single door between the outside world and the services." },
+    { "term": "Service", "meaning": "A specialist: one program that does one job and owns its data." },
+    { "term": "Queue", "meaning": "The note tray. Work waits its turn and is not lost if the worker is busy." },
+    { "term": "Replica", "meaning": "A twin of the same program. If one falls over, the others keep going." },
+    { "term": "Cache", "meaning": "The whiteboard. A fast copy of answers that are asked for often." },
+    { "term": "Ingress", "meaning": "The receptionist. Routes a request by the host name in the address." },
+    { "term": "Rolling update", "meaning": "Replacing a program one twin at a time, so the shop never closes." },
+    { "term": "Webhook", "meaning": "An outside company calling you, instead of you calling them." }
+  ]
+}

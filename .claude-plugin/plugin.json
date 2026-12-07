@@ -1,0 +1,23 @@
+{
+  "name": "system-atlas",
+  "description": "System Atlas by H-Log: scan a codebase and build an interactive 3D map and simulation of how the system works: journeys, what-if failures, 2D diagram, outline and text exports, in one offline HTML file.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Hekmat Alawad",
+    "email": "kontakt@hlog-studio.com",
+    "url": "https://hlog-studio.com"
+  },
+  "license": "MIT",
+  "keywords": [
+    "architecture",
+    "diagram",
+    "3d",
+    "visualization",
+    "onboarding",
+    "documentation",
+    "system-map",
+    "skills"
+  ],
+  "homepage": "https://github.com/TO-HAlawad/system-atlas",
+  "repository": "https://github.com/TO-HAlawad/system-atlas"
+}

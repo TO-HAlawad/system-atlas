@@ -1,0 +1,32 @@
+{
+  "$schema": "https://code.claude.com/schemas/marketplace.json",
+  "name": "system-atlas",
+  "description": "System Atlas by H-Log: agent skills that turn a codebase into an interactive 3D map of how the system works.",
+  "owner": {
+    "name": "H-Log Studio",
+    "email": "kontakt@hlog-studio.com"
+  },
+  "plugins": [
+    {
+      "name": "system-atlas",
+      "source": "./",
+      "description": "System Atlas by H-Log: scan a codebase and build an interactive 3D map and simulation of how the system works.",
+      "author": {
+        "name": "Hekmat Alawad",
+        "email": "kontakt@hlog-studio.com",
+        "url": "https://hlog-studio.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "architecture",
+        "diagram",
+        "3d",
+        "visualization",
+        "onboarding",
+        "documentation"
+      ],
+      "homepage": "https://github.com/TO-HAlawad/system-atlas",
+      "repository": "https://github.com/TO-HAlawad/system-atlas"
+    }
+  ]
+}
